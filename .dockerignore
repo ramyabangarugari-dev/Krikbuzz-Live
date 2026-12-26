@@ -1,0 +1,8 @@
+.git
+.env*
+*.db*
+node_modules
+*.bundle
+backups/
+exported-snapshots/
+recovered/

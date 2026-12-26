@@ -1,0 +1,19 @@
+{$DOMAIN} {
+    encode gzip
+    @demo {
+        path /ws
+        query matchId=demo
+    }
+    handle @demo {
+        reverse_proxy edge1:3000 edge2:3000 origin:3000 {
+            lb_policy round_robin
+            health_uri /
+            health_interval 5s
+            fail_duration 5s
+            lb_try_duration 2s
+        }
+    }
+    handle {
+        reverse_proxy origin:3000
+    }
+}

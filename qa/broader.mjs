@@ -1,0 +1,5 @@
+process.env.AI_KEY='mock';process.env.AI_URL='https://mock.invalid';process.env.AI_MODEL='mock';process.env.AI2_ENABLE='0';let calls=0,reply;globalThis.fetch=async()=>{calls++;return Response.json({choices:[{message:{content:reply}}]})};
+const rows=Array.from({length:13},(_,i)=>({game:1,innings:1,battingTeam:'AUS',seq:i+1,over:1+Math.floor(i/6),overEnd:i%6===5,legalBall:true,legal:i+1,overs:Math.floor((i+1)/6)+'.'+((i+1)%6),batter:i<4?'Reed':'Jones',bowler:'Smith',batRuns:[0,6,7,12].includes(i)?6:0,wicket:i===3,wickets:i>=3?1:0,runs:6*[0,6,7,12].filter(n=>n<=i).length}));
+const h=rows.map(x=>({...x,added:x.batRuns}));
+const {answer}=await import('./ai.js');let n=0,bad=0,total=0;
+for(const w of ['last','past','previous'])for(const [s,v,verb] of [['runs',12,'scored'],['sixes',2,'hit']])for(const p of [s,'how many '+s,'how many '+s+' were '+verb]){const q=`${p} in the ${w} over?`;calls=0;reply='';const a=await answer(q,h);n++;total+=calls;if(!new RegExp(`\\b${v} ${s}\\b`,'i').test(a)||calls){bad++;console.log(q,a)}}console.log({n,bad,total});process.exitCode=bad?1:0;
