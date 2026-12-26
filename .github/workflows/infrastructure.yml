@@ -1,0 +1,48 @@
+name: Krikbuzz Live infrastructure
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/infrastructure.yml']
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Redis and two origins with shared storage
+        env:
+          REDIS_URL: redis://127.0.0.1:6379
+          KRIK_CHANNEL: cluster
+        run: node test/cluster.js
+      - name: Two WebSocket replicas
+        env:
+          REDIS_URL: redis://127.0.0.1:6379
+          KRIK_CHANNEL: edges
+        run: node test/edges.js
+      - name: Restore three room backups
+        run: node test/recovery.js
+      - name: Run container and test 50 clients plus reconnect
+        run: |
+          set -eu
+          docker build -t krikbuzz-h5 .
+          docker run -d --name kb -p 127.0.0.1:39001:3000 krikbuzz-h5
+          trap 'docker rm -fv kb' EXIT
+          curl --retry 12 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:39001/api/readiness
+          node test/load.js http://127.0.0.1:39001
