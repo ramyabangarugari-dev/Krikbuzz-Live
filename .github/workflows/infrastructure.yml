@@ -43,6 +43,23 @@ jobs:
           set -eu
           docker build -t krikbuzz-h5 .
           docker run -d --name kb -p 127.0.0.1:39001:3000 krikbuzz-h5
-          trap 'docker rm -fv kb' EXIT
-          curl --retry 12 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:39001/api/readiness
+          cleanup() {
+            result=$?
+            if [ "$result" -ne 0 ]; then
+              docker inspect -f '{{json .State}}' kb || true
+              docker logs --tail 100 kb || true
+            fi
+            docker rm -fv kb || true
+            exit "$result"
+          }
+          trap cleanup EXIT
+          for attempt in {1..30}; do
+            [ "$(docker inspect -f '{{.State.Running}}' kb)" = true ] || exit 1
+            if curl -fsS --max-time 2 http://127.0.0.1:39001/api/readiness; then
+              echo " Ready on attempt $attempt"
+              break
+            fi
+            [ "$attempt" -lt 30 ] || exit 1
+            sleep 1
+          done
           node test/load.js http://127.0.0.1:39001
