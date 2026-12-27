@@ -1,3 +1,4 @@
+import {handleOK,nameOK,passChecks,passOK,emailOK} from './rules.js'
 import { arenaUI } from './arena-ui.js'
 import { fixtures, names, rankMatches, venue } from './fixtures.js';
 const params = new URLSearchParams(location.search);
@@ -23,7 +24,7 @@ const get = (k,d) => {
 };
 const save = (k, v) => {
   try {
-    localStorage.setItem(storageKey(k), JSON.stringify(v));
+    localStorage.setItem(storageKey(k), JSON.stringify(k==='session'&&v?{user:v.user,token:'session-'+v.user.id}:v));
   } catch {
     notice('Browser storage is full. Offline changes may not persist.');
   }
@@ -39,7 +40,7 @@ const prefs = get('prefs', {
 let pinnedThrough = 0;
 let page = 'Live',
   balls = get('balls', []),
-  session = get('session', null),
+  session = null,
   status = 'Connecting',
   recovered = [],
   unread = 0;
@@ -65,7 +66,7 @@ let messages = [],
 const latest = () => balls.at(-1);
 const innings = (n = latest()?.innings) => balls.filter(b => b.innings === n);
 const base = '/api/matches/' + room + '/';
-async function api(path, body) {
+async function api(path, body,tries=0) {
   const requestToken=session?.token;
   const response = await fetch(path.startsWith('/') ? path : base + path, {
     method: body ? 'POST' : 'GET',
@@ -73,12 +74,20 @@ async function api(path, body) {
     headers: {
       'Content-Type': 'application/json',
       ...(session ? {
-        Authorization: 'Bearer ' + session.token
+        'X-Profile':String(session.user.id)
       } : {})
     },
     body: body ? JSON.stringify(body) : undefined
   });
   const result = await response.json();
+  if(response.status===503&&result.catchingUp&&tries<55){
+    const note=document.getElementById('labNote')
+    if(note)note.textContent='Catching up on missed deliveries…'
+    await new Promise(done=>setTimeout(done,150))
+    return api(path,body,tries+1)
+  }
+  if(tries)document.getElementById('labNote').textContent='Simulated cricket · Live and replay'
+
   if (!response.ok) {
     if (response.status === 401 && requestToken && session?.token===requestToken && !path.startsWith('/api/auth/')) {
       poll = null;
@@ -277,8 +286,27 @@ $('login').onclose = () => {
   $('login').replaceChildren();
 };
 function login(signup = false) {
+
   const modal = $('login');
-  modal.innerHTML = '<div class=row><h2>' + (signup ? 'Create account' : 'Sign in') + '</h2>' + btn('Close', 'dismiss') + '</div><p id=authScore></p><form id=authBox>' + (signup ? '<label>Name<input required name=name autocomplete=name maxlength=40></label>' : '') + '<label>Email<input required type=email name=email autocomplete=email></label><label>Password<input type=password minlength=8 maxlength=128 required name=password autocomplete="' + (signup ? 'new-password' : 'current-password') + '"></label><p id=authError role=alert></p><button class=primary>' + (signup ? 'Create account' : 'Sign in') + '</button></form>' + wrap(btn(signup ? 'Already have an account?' : 'Create an account', signup ? 'signin' : 'register'));
+  modal.innerHTML='<div class=row><h2>'+(signup?'Create fan profile':'Fan sign in')+'</h2>'+btn('Close','dismiss')+'</div><p id=authScore></p>'+
+    '<form id=authBox novalidate>'+
+    (signup?'<label>Display name<input required name=name autocomplete=nickname aria-describedby=nameHint placeholder="Choose a name"></label><small id=nameHint>Choose any public name up to 40 characters. Spaces, emojis and regional languages are welcome.</small>':'')+
+    (signup?'<label>Username<input required name=handle autocomplete=username autocapitalize=none spellcheck=false aria-describedby=userHint placeholder="fan_07"></label><small id=userHint>3–24 characters. Use English letters, digits, dots (.), underscores (_) or hyphens (-). Include a letter or digit. No spaces.</small><label>Email (optional)<input type=email name=email autocomplete=email placeholder=fan@example.com></label>':'<label>Username or email<input required name=handle autocomplete=username autocapitalize=none spellcheck=false aria-describedby=userHint></label><small id=userHint>Use your username or registered email.</small>')+
+    '<label>Password<input required type=password maxlength=128 name=password autocomplete="'+(signup?'new-password':'current-password')+'" aria-describedby=passHint></label>'+
+    (signup?'<small id=passHint>Use at least 8 characters with an uppercase letter, a lowercase letter, a number and a symbol such as ! or @.</small><div class=checks>'+passChecks.map(([label])=>'<span>'+label+'</span>').join('')+'</div>':'<small id=passHint>Enter the password you registered with.</small>')+
+    '<small>Save your password. Password recovery is not available yet.</small><p role=alert id=authError></p><button class=primary>'+(signup?'Create account':'Sign in')+'</button></form>'+wrap(btn(signup?'Already registered? Sign in':'Create fan profile',signup?'signin':'register')+btn('Continue as guest','dismiss'))
+  const f=modal.querySelector('form')
+  f.oninput=()=>{
+    if(!f.dataset.busy)$('authError').textContent=''
+    const h=f.elements.handle
+    h.setAttribute('aria-invalid',String(!!h.value&&!(handleOK(h.value)||!signup&&emailOK(h.value))))
+    if(signup)f.querySelectorAll('.checks span').forEach((node,i)=>{
+      const [label,test]=passChecks[i],ok=test(f.elements.password.value)
+      node.textContent=(ok?'✓ ':'○ ')+label
+      node.classList.toggle('met',ok)
+    })
+  }
+  f.oninput()
   modal.dataset.mode = signup ? 'signup' : 'login';
   if (!modal.open) modal.showModal();
   updateLoginScore();
@@ -432,7 +460,7 @@ async function pushToggle() {
   const {
     key
   } = await api('push');
-  if (!key) return notice('Device push needs server configuration. In-app alerts are available.');
+  if (!key) return notice('Device push is not configured on this deployment. Wicket alerts still work while the app is open.');
   const sub = await registration.pushManager.subscribe({
     userVisibleOnly: true,
     applicationServerKey: key
@@ -471,7 +499,7 @@ function refreshStrip() {
     strip.innerHTML = '<button data-page="Live" title="Open full scoreboard"><span class="scoreTop"><strong></strong><span class="ovs"></span><span class="recent"></span><span class="sync"></span></span><span class="context"></span></button>';
   }
   strip.querySelector('strong').textContent = summary;
-  strip.querySelector('.ovs').textContent = (b.inningsEnd ? b.overs : b.label) + ' ov';
+  strip.querySelector('.ovs').textContent = b.overs + ' ov';
   strip.querySelector('.recent').textContent = result;
   strip.querySelector('.sync').textContent = state;
   strip.querySelector('.sync').classList.toggle('saved', !ready);
@@ -523,10 +551,14 @@ let boardRequest=0
 async function fanData() {
   if(page==='Predictions')return arena.load()
   const request=++boardRequest, owner=session?.token
+  if(page==='Activity'&&session){
+   const response=await api('predictions')
+   if(owner===session?.token&&request===boardRequest){picks=response.picks;render()}
+   return
+  }
   const data=await api('leaderboard?period='+boardPeriod)
   if(request!==boardRequest)return
   board=data.leaderboard.filter(x=>x.completed);
-  if (session) {const data=await api('predictions');if(request!==boardRequest||owner!==session?.token)return; picks=data.picks;}
   if (['Predictions', 'Leaderboard', 'Activity'].includes(page)) render();
 }
 // Verify the last saved delivery before resuming. A restored database may reuse a sequence.
@@ -534,6 +566,16 @@ async function connect() {
   clearTimeout(connectionTimer);
   const id = ++attempt;
   const anchor = latest();
+  if(!anchor){
+    try{
+      const current=await api('balls')
+      if(id!==attempt)return
+      balls=current.balls
+      for(const line of current.commentary||[]){const b=balls.find(x=>x.seq===line.seq);if(b){b.commentary=line.line;b.aiCommentary=true}}
+      save('balls',balls)
+      render()
+    }catch{if(id===attempt)connectionTimer=setTimeout(connect,2500);return}
+  }
   if (anchor) {
     try {
       const data = await api('balls?since=' + (anchor.seq - 1) + '&limit=1');
@@ -544,6 +586,7 @@ async function connect() {
         if (id !== attempt) return;
         probabilityGame=null;
         balls = current.balls;
+        for(const line of current.commentary||[]){const b=balls.find(x=>x.seq===line.seq);if(b){b.commentary=line.line;b.aiCommentary=true}}
         save('balls', balls);
         recovering = [];
         recovered = [];
@@ -591,6 +634,29 @@ async function connect() {
     if (ws !== socket || id !== attempt || ws.readyState !== 1) return;
     lastPacket = Date.now();
     const m = JSON.parse(e.data);
+    if(m.type==='reset'){ws.close();return}
+    if(m.type==='catchup'){
+      // Long reconnects page retained data before opening a fresh socket.
+      ws.onclose=null; ws.close(); ready=false;
+      (async()=>{
+       let cursor=latest()?.seq||0, missed=0, recent=[]
+       while(cursor<m.seq&&id===attempt){
+        const batch=await api('balls?since='+cursor+'&limit=1024')
+        if(batch.reset||!batch.balls.length)throw Error('History unavailable')
+        for(const b of batch.balls){
+         if(b.seq!==cursor+1)throw Error('History gap')
+         cursor=b.seq;missed++
+         if(latest()?.game!==b.game)balls=[]
+         balls.push(b)
+         recent.push(b)
+         if(recent.length>1024)recent.shift()
+        }
+       }
+       if(id!==attempt)return
+       recovered=recent;unread=missed;save('balls',balls);render();connect()
+      })().catch(()=>{if(id===attempt)connectionTimer=setTimeout(connect,2500)})
+      return
+    }
     if (m.type === 'ready') {
       if (m.seq < (latest()?.seq || 0)) {
         poll = null;
@@ -642,6 +708,7 @@ async function connect() {
       const hit = balls.find(b => b.seq === m.seq);
       if (hit) {
         hit.commentary = m.line;
+        hit.aiCommentary = true;
         save('balls',balls);
         if (['Live', 'Commentary'].includes(page)) render(true);
       }
@@ -702,6 +769,7 @@ async function connect() {
     if (m.wicket && prefs.alerts && !follows[keyFor(m)]) notice('Wicket · ' + m.batter + ' · ' + dismissal(m));
     if (prefs.audio && listenPages.includes(page) && !document.hidden && Date.now() - m.at < 4500) if (!prefs.eventsOnly || m.wicket || m.batRuns >= 4 || m.inningsEnd) say(narrate(m));
     if (page==='Predictions') arena.onBall(m);
+    if((m.overEnd||m.inningsEnd||m.finished)&&['Leaderboard','Activity'].includes(page))fanData().catch(()=>{})
     else if (m.overEnd || m.inningsEnd || m.over === 1 && m.number === 1) fanData().catch(() => {});
     if (['Live', 'Scorecard', 'Commentary', 'Stats', 'Shots', 'Highlights', 'Centre', 'Overs', 'Predictions', 'Player', 'Partnerships', 'Summary'].includes(page) && !(page === 'Stats' && (document.activeElement?.id === 'delivery' || document.activeElement?.id === 'graphOver')) && !(page === 'Shots' && document.activeElement?.tagName === 'SELECT')) render(true);
     refreshStrip();
@@ -724,10 +792,11 @@ async function start() {
     ai = catalogue[0]?.ai || false;
     loadGames();
     if (!balls.length) {
-      balls = (await api('balls')).balls;
+      const current=await api('balls');balls=current.balls;
+      for(const line of current.commentary||[]){const b=balls.find(x=>x.seq===line.seq);if(b){b.commentary=line.line;b.aiCommentary=true}}
       save('balls', balls);
     }
-    if (session) await api('/api/auth/me');
+    try{session=await api('/api/auth/me')}catch{session=null}
   } catch {
     status = 'Offline';
   }
@@ -870,12 +939,12 @@ document.addEventListener('input',e=>{
 function probability(b) {
   queueEstimates()
   const tally=poll
-  const [ind, tie, aus] = percentages(tally);
+  const [ind, tie, aus] = percentages(tally?{...tally,IND:tally[secondCode],AUS:tally[firstCode]}:null);
   const perc = n => pollMode || b.finished ? n + '%' : n === 100 ? '&gt;99%' : n === 0 ? '&lt;1%' : n + '%';
   const heading = '<div class="switcher">' + btn('Win probability', 'prob', 'model', !pollMode ? 'active' : '') + btn('Fan vote', 'prob', 'fans', pollMode ? 'active' : '') + '</div>';
   if(!pollMode)return heading+trend(b)
   const bar = tally?.total ? '<div class="percent"><strong>' + secondCode + ' ' + perc(ind) + '</strong><span>' + (pollMode ? tally.total + ' vote' + (tally.total === 1 ? '' : 's') : 'Tie ' + perc(tie)) + '</span><strong>' + perc(aus) + ' ' + firstCode + '</strong></div><div class="balance"><i style="width:' + ind + '%"></i><i style="width:' + tie + '%"></i><i style="width:' + aus + '%"></i></div>' : '<p>' + (tally ? 'No votes yet.' : 'Waiting for votes…') + '</p>';
-  const vote = b.finished ? 'Voting closed.' : poll?.mine ? 'Your vote · ' + (poll.mine === 'IND' ? secondCode : firstCode) : !ready ? 'Reconnect to vote.' : !session ? link('Profile', 'Sign in to vote') : !poll ? 'Loading votes…' : '<div class="voteBtns">' + btn(secondTeam, 'vote', b.game + ',IND') + btn(firstTeam, 'vote', b.game + ',AUS') + '</div>';
+  const vote = b.finished ? 'Voting closed.' : poll?.mine ? 'Your vote · ' + (poll.mine === secondCode ? secondCode : firstCode) : !ready ? 'Reconnect to vote.' : !session ? link('Profile', 'Sign in to vote') : !poll ? 'Loading votes…' : '<div class="voteBtns">' + btn(secondTeam, 'vote', b.game + ',' + secondCode) + btn(firstTeam, 'vote', b.game + ',' + firstCode) + '</div>';
   return heading + bar + '<div class="voteBox"><b>Who will win?</b>'+vote+'</div><small>One vote per fan per game. Fan opinion only.</small>'
 }
 function eventClass(b) {
@@ -932,12 +1001,12 @@ function detailed(list) {
   return '<div class="calls">' + list.map(b => {
     const [runs, faced] = stats.get(b.seq);
     const opener = b.bowler + ' to ' + b.batter;
-    const commentary = localCall(b) || (b.commentary.startsWith(opener + ' · ') ? callText(b) : b.commentary);
+    const commentary = localCall(b) || (b.aiCommentary ? b.commentary : b.commentary.startsWith(opener + ' · ') ? callText(b) : b.commentary);
     const detail = b.speed ? b.speed + ' km/h' + (b.shot ? '' : ' · ' + b.length) : '';
     const context = b.inningsEnd ? situation(b) : b.overEnd ? 'End of over ' + b.over + ' · ' + b.overRuns + ' runs' : b.target ? b.target - b.runs + ' needed off ' + (120 - b.legal) : b.overRuns + ' this over';
     const firstShown = !shownOvers.has(b.over);shownOvers.add(b.over);
     const overEnd=firstShown?(balls.findLast(x=>x.innings===b.innings&&x.over===b.over)||b):b;
-    return (firstShown && page === 'Commentary' ? '<div class="overTitle">Over ' + b.over + ' · ' + overEnd.overRuns + ' runs · ' + teamScore(overEnd) + '</div>' : '') + btn('<span class="stamp">' + b.label + '<em class="' + eventClass(b) + '">' + symbol(b) + '</em></span><span class="words"><small>' + opener + '</small><span>' + (b.wicket || b.batRuns >= 4 ? '<strong>' + esc(commentary) + '</strong>' : esc(commentary)) + '</span>' + (detail ? '<small>' + detail + '</small>' : '') + '<b>' + b.batter + ' ' + runs + ' (' + faced + ') · ' + teamScore(b) + '</b><small>' + context + '</small></span>', 'ball', b.seq, 'call');
+    return (firstShown && page === 'Commentary' ? '<div class="overTitle">Over ' + b.over + ' · ' + overEnd.overRuns + ' runs · ' + teamScore(overEnd) + '</div>' : '') + btn('<span class="stamp">' + b.label + '<em class="' + eventClass(b) + '">' + symbol(b) + '</em></span><span class="words"><small>' + opener + (b.aiCommentary && !localCall(b) ? ' · AI-assisted' : '') + '</small><span>' + (b.wicket || b.batRuns >= 4 ? '<strong>' + esc(commentary) + '</strong>' : esc(commentary)) + '</span>' + (detail ? '<small>' + detail + '</small>' : '') + '<b>' + b.batter + ' ' + runs + ' (' + faced + ') · ' + teamScore(b) + '</b><small>' + context + '</small></span>', 'ball', b.seq, 'call');
   }).join('') + '</div>';
 }
 function squadView() {
@@ -997,7 +1066,7 @@ function ground(b) {
   const dots=deliveries.map(x=>'<span>'+ (x.result===0?'•':symbol(x))+'</span>').join('')
   const overBar='<div class="fieldOver">'+(prefs.hideOver?'':'<div>Ov '+b.over+' '+dots+'</div>')+
     '<button data-action="toggleOver" aria-label="'+(prefs.hideOver?'Show':'Hide')+' this over"><svg viewBox="0 0 24 24" width="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>'+(prefs.hideOver?'<path d="M3 3L21 21"/>':'')+'</svg></button></div>'
-  const tile = (k, d) => '<div>'+badge(k) + k + ' <b>' + (d ? teamScore(d) : '—') + '</b><br><span>' + (d ? (d===b && !d.inningsEnd ? d.label+(d.legalBall?' overs':' '+d.result) : d.overs+' overs') : 'Yet to bat') + '</span></div>';
+  const tile = (k, d) => '<div>'+badge(k) + k + ' <b>' + (d ? teamScore(d) : '—') + '</b><br><span>' + (d ? d.overs+' overs' : 'Yet to bat') + '</span></div>';
   const dial = b.inningsEnd ? '<em>' + situation(b) + '</em>' : b.target ? '<strong>' + (b.target - b.runs) + '</strong><span>NEEDED</span><em>' + (120 - b.legal) + ' BALLS</em>' : '<strong>' + b.runs + '</strong><span>RUNS</span><em>' + (120 - b.legal) + ' BALLS LEFT</em>';
   return '<div class=ground><div class=led>' + tile(secondCode, ind) + tile(firstCode, aus) + '</div>'+overBar+'<span class="lastCall">'+esc(outcomeLabel(b))+'</span><div class=chase>' + dial + '<small class="ballStamp">Ball '+b.label+'</small>' + '</div><div class=rates><span>' + (prefs.simple ? 'Run rate' : 'CRR') + '<b>' + b.runRate + '</b></span><span>' + (b.target ? prefs.simple ? 'Required' : 'RRR' : 'Wickets left') + '<b>' + (b.target ? b.finished ? '—' : rate(b.target - b.runs, 120 - b.legal) : 10 - b.wickets) + '</b></span></div></div>';
 }
@@ -1024,7 +1093,7 @@ function wheel(set, mini = false, current = latest().over) {
       ty = y + 5 * Math.sqrt(i) * Math.sin(i * 2.4);
     }
     placed.push([tx, ty]);
-    return `<g data-shot="${b.seq}" style="cursor:pointer;opacity:${!mini && selected && shots.some(x => x.seq === selected) && b.seq !== selected ? 0.44 : 1}"><path d="M155 155L${x} ${y}" stroke="${c}" stroke-dasharray="${['none', '8 4', '2 4'][(current - b.over) % 3]}" stroke-width="${b.seq === selected ? 7 : 2.5}"/><path d="M155 155L${x} ${y}" stroke="transparent" stroke-width="20"/><circle cx="${x}" cy="${y}" r="3" fill="${c}"/><path d="M${x} ${y}L${tx} ${ty}" stroke="${c}" stroke-dasharray="2 2"/><circle cx="${tx}" cy="${ty}" r="13" fill="${c}" stroke="${b.seq === selected ? 'white' : '#15352d'}" stroke-width="2"/><text x="${tx}" y="${ty + 5}" font-weight="bold" font-size="14" text-anchor="middle">${b.number}</text></g>`;
+    return `<g data-shot="${b.seq}" ${mini?'aria-hidden="true"':'role="button" tabindex="0" aria-label="Delivery '+esc(number(b)+' · '+b.batter+' · '+b.zone)+'"'} style="cursor:pointer;opacity:${!mini && selected && shots.some(x => x.seq === selected) && b.seq !== selected ? 0.44 : 1}"><path d="M155 155L${x} ${y}" stroke="${c}" stroke-dasharray="${['none', '8 4', '2 4'][(current - b.over) % 3]}" stroke-width="${b.seq === selected ? 7 : 2.5}"/><path d="M155 155L${x} ${y}" stroke="transparent" stroke-width="20"/><circle cx="${x}" cy="${y}" r="3" fill="${c}"/><path d="M${x} ${y}L${tx} ${ty}" stroke="${c}" stroke-dasharray="2 2"/><circle cx="${tx}" cy="${ty}" r="13" fill="${c}" stroke="${b.seq === selected ? 'white' : '#15352d'}" stroke-width="2"/><text x="${tx}" y="${ty + 5}" font-weight="bold" font-size="14" text-anchor="middle">${b.number}</text></g>`;
   }).join('');
   return '<svg class=wheel viewBox="0 0 310 310" aria-label="Wagon wheel, numbered by ball"><circle cx="155" cy="155" r="152" fill="#003a29" stroke="#cda34f"/><circle cx="155" cy="155" r="104" fill="#397630" stroke="#ccedad"/><circle cx="155" cy="155" r="54" fill="none" stroke="#ffffff66" stroke-dasharray="5 4"/><rect x="148" y="118" width="14" height="45" fill="#fada95"/>' + svg + '</svg>';
 }
@@ -1098,7 +1167,7 @@ function tileList(full = false) {
     if(id===room && latest()) b=latest()
     const key = keyFor(b),
       pref = follows[key];
-    return '<div class="fixture ' + (id === room ? 'current' : '') + '">' + btn(fixtureLabel(id) + ' <small>' + (b.finished ? 'FT' : b.battingTeam + ' ' + teamScore(b) + ' (' + (b.inningsEnd?b.overs:b.label) + ')') + '</small>', 'switch', id) + (full ? '<small>' + venue[id] + ' · Demo ' + b.game + '</small>' + (b.finished ? outcome(b) : btn(pref ? 'Following · Unfollow' : 'Follow & set alerts', 'follow', key) + (pref ? ['Wickets', 'Results'].map(k => btn(k + (pref[k] ? ' ✓' : ' off'), 'alertPref', key + ',' + k)).join('') : '')) : '') + '</div>';
+    return '<div class="fixture ' + (id === room ? 'current' : '') + '">' + btn(fixtureLabel(id) + ' <small>' + (b.finished ? 'FT' : b.battingTeam + ' ' + teamScore(b) + ' (' + b.overs + ')') + '</small>', 'switch', id) + (full ? '<small>' + venue[id] + ' · Demo ' + b.game + '</small>' + (b.finished ? outcome(b) : btn(pref ? 'Following · Unfollow' : 'Follow & set alerts', 'follow', key) + (pref ? ['Wickets', 'Results'].map(k => btn(k + (pref[k] ? ' ✓' : ' off'), 'alertPref', key + ',' + k)).join('') : '')) : '') + '</div>';
   }).join('');
 }
 function updateSelector() {
@@ -1371,13 +1440,13 @@ function panel(b) {
       return card('<h2>Appearance</h2><div class="wrap">' + ['Dark', 'Light', 'Device'].map(t => btn(t, 'theme', t, (prefs.theme || 'Light') === t ? 'primary' : '')).join('') + '</div><label>Stadium size<select id="density">' + ['Compact', 'Full', 'Text only'].map(t => '<option ' + (t === (prefs.plain ? 'Text only' : prefs.density || 'Compact') ? 'selected' : '') + '>' + t + '</option>').join('') + '</select></label>' + setting('still', 'Reduce motion') + '<small>Device motion preferences always take priority.</small>') + card('<h2>Match preferences</h2>' + languagePicker() + setting('simple', 'Simple mode · expanded labels') + setting('large', 'Larger text') + setting('audio', 'Read commentary aloud') + setting('eventsOnly', 'Speak boundaries, wickets and innings endings only') + '<label>Speech speed <select id="voiceRate">' + [0.75, 1, 1.25, 1.5].map(n => '<option ' + ((prefs.voiceRate || 1.25) === n ? 'selected' : '') + ' value="' + n + '">' + n + '×</option>').join('') + '</select></label>' + '<label>English voice <select id="voice"><option value="">Device default</option>' + (window.speechSynthesis?.getVoices() || []).filter(v => v.lang.startsWith('en')).map(v => '<option value="' + esc(v.voiceURI) + '" ' + (prefs.voice === v.voiceURI ? 'selected' : '') + '>' + esc(v.name) + '</option>').join('') + '</select></label>' + setting('alerts', 'Wicket alerts while open') + btn('Turn device push on / off', 'push')) + wrap(link('Help', 'Cricket guide'));
     case 'Profile':
     case 'Sign up':
-      return (session ? card('<h2>' + esc(session.user.name) + '</h2>' + esc(session.user.email) + ' · ' + session.user.role + wrap(btn('Sign out', 'logout') + link('Activity') + (session.user.role === 'admin' ? link('Admin') : ''))) : card('<form id=auth>' + (page === 'Sign up' ? '<label>Name<input name=name required maxlength=40></label>' : '') + '<label>Email<input type=email name=email required></label><label>Password<input type=password name=password required minlength=8 maxlength=128 placeholder="8 or more characters"></label><button class=primary>' + (page === 'Sign up' ? 'Create account' : 'Sign in') + '</button></form>' + wrap(page === 'Sign up' ? link('Profile', 'Already registered?') : link('Sign up', 'Create account')))) + wrap(menu('Settings|Help|Live'));
+      return (session ? card('<h2>' + esc(session.user.name) + '</h2>' + '@'+esc(session.user.handle||'fan')+' · KB-'+String(session.user.id).padStart(6,'0') + ' · ' + session.user.role + wrap(btn('Sign out', 'logout') + link('Activity') + (session.user.role === 'admin' ? link('Admin') : ''))) : card('<h2>Join Krikbuzz Live</h2><p>Create a fan profile or sign in to participate.</p>'+wrap(btn('Sign in','signin')+btn('Create fan profile','register')))) + wrap(menu('Settings|Help|Live'));
     case 'Admin':
-      return session?.user.role === 'admin' ? card(btn('Simulate one delivery', 'simulate')) : 'Admins only';
+      return session?.user.role === 'admin' ? card(btn('Advance due deliveries', 'simulate')) : 'Admins only';
     case 'Fan chat':
-      return card('<p>Demo room · 5 messages per 10 seconds</p><small>' + (ai ? 'AI moderation configured' : 'Local word filter only') + '</small>') + (session ? '<form id=chat><input enterkeyhint="send"  aria-label="Message" name=text maxlength=300 required placeholder="Write a message"><button class=primary>Send</button></form><details class="media"><summary>Stickers &amp; GIFs</summary>'+wrap(Object.keys(reactions).map(k=>btn(reactions[k],'react',k)).join(''))+'</details>' : link('Profile', 'Sign in to chat')) + chatControls() + '<div id="room">' + chatMessages() + '</div>';
+      return card('<p>Public chat · messages are moderated by Workers AI. Keep personal details private. 5 attempts per 10 seconds.</p><small>' + (ai ? 'AI moderation configured' : 'AI moderation unavailable; posting is paused') + '</small>') + (session ? '<form id=chat><input enterkeyhint="send"  aria-label="Message" name=text maxlength=300 required placeholder="Write a message"><button class=primary>Send</button></form><details class="media"><summary>Stickers &amp; GIFs</summary>'+wrap(Object.keys(reactions).map(k=>btn(reactions[k],'react',k)).join(''))+'</details>' : link('Profile', 'Sign in to chat')) + chatControls() + '<div id="room">' + chatMessages() + '</div>';
     case 'Ask the Match':
-      return card('Ask about either innings or a specific over. ' + (ai ? 'AI classification configured.' : 'Local questions only.')) + wrap(['Top scorer?', 'Runs needed?', 'Current bowler?', 'Last ball?', 'Total sixes?', 'Wickets remaining?', 'Who took the most wickets?', ...(b.over > 1 ? ['Sixes in the last over?'] : []), ...(b.innings === 2 ? ['First innings top scorer?'] : []), b.batter + ' runs?'].map(q => btn(q, 'ask', q)).join('')) + '<form id=ask><input name=question aria-label="Question" placeholder="Type or speak a question" required maxlength=300><div class="askButtons">'+btn('Speak','voice')+'<button type=submit class=primary>Send →</button></div></form><div id=thinking role=status></div><div id=answers>'+convo.map(answerCard).join('')+'</div>';
+      return card('Ask about either innings or a specific over. ' + (ai ? 'Answers use recorded deliveries.' : 'Local questions only.')) + wrap(['Top scorer?', 'Runs needed?', 'Current bowler?', 'Last ball?', 'Total sixes?', 'Wickets remaining?', 'Who took the most wickets?', ...(b.over > 1 ? ['Sixes in the last over?'] : []), ...(b.innings === 2 ? ['First innings top scorer?'] : []), b.batter + ' runs?'].map(q => btn(q, 'ask', q)).join('')) + '<form id=ask><input name=question aria-label="Question" placeholder="Type or speak a question" required maxlength=200><div class="askButtons">'+btn('Speak','voice')+'<button type=submit class=primary>Send →</button></div></form><div id=thinking role=status></div><div id=answers>'+convo.map(answerCard).join('')+'</div>';
     case 'Match alerts': {
       const key=keyFor(b), follow=follows[key]
       return card('<h2>'+firstCode+' vs '+secondCode+' · Game '+b.game+'</h2>'+
@@ -1390,6 +1459,7 @@ function panel(b) {
         card('<strong>'+firstCode+' vs '+secondCode+' · '+({match:'Game '+b.game,week:'Since Monday · IST',month:'This month · IST',season:'Season '+Math.ceil(b.game/10)+' · 10 games',all:'All seasons'})[boardPeriod]+'</strong>'+
         (board.length ? board.map((v,i)=>'<div class="rank">'+row('<b>'+(i+1)+'</b> '+esc(v.name)+(session?.user.id===v.uid?' (you)':' · Fan '+v.uid),v.points+' pts')+'</div>').join('') : '<p>No points recorded yet.</p>'))+scoreGuide()+wrap(menu('Predictions|Activity'))
     case 'Activity':
+      if(!session)return card(link('Profile','Sign in to see your activity'))
       return (picks.length ? picks.map(p => card(row('Game ' + p.game + ' · Innings ' + p.innings + ' · Over ' + p.over, p.bucket) + row('Points', p.points === -1 ? 'Cancelled · over not played' : p.points ?? 'Pending'))).join('') : 'No entries yet.') + link('Predictions');
     case 'Predictions': return arena.html()
   }
@@ -1442,7 +1512,10 @@ function render(incremental = false) {
   const expanded = ['Scorecard','Overs'].includes(page) && document.querySelector('#content details[open]');
   const focused = document.activeElement;
   const draft = focused?.tagName === 'INPUT' ? focused.value : null;
-  const focusIndex = [...$('content').querySelectorAll('button,select,input')].indexOf(focused);
+  const focusables='button,select,input,[data-shot][tabindex="0"]';
+  const focusIndex = [...$('content').querySelectorAll(focusables)].indexOf(focused);
+  const keyAttrs=['id','data-page','data-action','data-value','data-shot','name'];
+  const focusKeys=keyAttrs.map(k=>focused?.getAttribute?.(k));
   const html = !b ? '<div class=pad role=status><h2>'+ (status.startsWith('Offline')?'No saved score yet':'Loading match…')+'</h2>'+ (status.startsWith('Offline')?'Check your connection. We’ll retry automatically.':'Waiting for the first delivery.')+'</div>' : page === 'Live' ? panel(b) : '<div class="pad secondary"><div class="row title">' + link('Live', '‹ Live') + '<h1>' + (page==='Predictions'?'Live Prediction Arena':page) + '</h1></div>' + (['Stats', 'Shots', 'Partnerships', 'Summary'].includes(page) ? wrap(link('Stats', 'Runs graph') + menu('Shots|Partnerships|Summary')) : '') + panel(b) + '</div>';
   const anchor = visibleDelivery();
   if (incremental && ['Live','Commentary','Overs','Predictions'].includes(page)) patchChildren($('content'), html);
@@ -1463,7 +1536,8 @@ function render(incremental = false) {
   updateMessages();
   if (expanded) document.querySelector('#content details')?.setAttribute('open', '');
   if (focusIndex >= 0 && !focused.closest('#login')) {
-    const target = $('content').querySelectorAll('button,select,input')[focusIndex];
+    const options=[...$('content').querySelectorAll(focusables)];
+    const target = options.find(el=>el.tagName===focused.tagName&&focusKeys.some(Boolean)&&keyAttrs.every((k,i)=>el.getAttribute(k)===focusKeys[i])) || options[focusIndex];
     if (target?.tagName === focused.tagName) {
       if (draft !== null && focused.form?.id === target.form?.id && focused.name === target.name && target.type !== 'checkbox') target.value = draft;
       target.focus({
@@ -1477,6 +1551,7 @@ function stop() {
   replayTimer = null;
 }
 function go(name, seq = 0, person = '') {
+  if(name==='Fan chat') refreshChat().catch(()=>{});
   stopRecognition();
   if (name === 'Profile' && !session || name === 'Sign up') {
     login(name === 'Sign up');
@@ -1564,6 +1639,14 @@ async function ask(q) {
     if($('answers'))$('answers').insertAdjacentHTML('afterbegin',answerCard(item))
   } finally {if(pending)pending.replaceChildren()}
 }
+document.addEventListener('keydown', e => {
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-shot][tabindex="0"]')){
+    e.preventDefault();
+    const seq=e.target.dataset.shot;
+    selected=+seq; pinShot(); render();
+    document.querySelector('[data-shot="'+seq+'"][tabindex="0"]')?.focus({preventScroll:true});
+  }
+});
 document.addEventListener('click', async e => {
   const target = e.target.closest('button,[data-shot]');
   if (!target) return;
@@ -1663,7 +1746,7 @@ document.addEventListener('click', async e => {
             team
           });
           voteUpdate(result);
-          notice('Vote counted · ' + (team === 'IND' ? secondCode : firstCode));
+          notice('Vote counted · ' + (team));
           return;
         }
       case 'point':
@@ -1795,7 +1878,7 @@ document.addEventListener('click', async e => {
         go('Live');
         return;
       case 'simulate':
-        await api('simulate', {});
+        const simulation=await api('simulate', {});notice(simulation.advanced?simulation.advanced+' due deliveries advanced':'The live timeline is up to date.');
         break;
       case 'ask':
         fillQuestion(value);
@@ -1880,11 +1963,27 @@ document.addEventListener('submit', async e => {
     body = Object.fromEntries(new FormData(form));
   try {
     if (form.id === 'authBox') {
-      const result = await api('/api/auth/' + $('login').dataset.mode, body);
+      const mode=$('login').dataset.mode
+      if(form.dataset.busy)return
+      if(mode==='signup'&&!nameOK(body.name))throw Error('Choose a display name of 1–40 characters.')
+      if(!handleOK(body.handle)&&!(mode==='login'&&emailOK(body.handle)))throw Error('Check the username or email rules below the field.')
+      if(mode==='signup'&&body.email&&!emailOK(body.email))throw Error('Enter a valid email or leave it blank.')
+      if(!body.password)throw Error('Enter your password.')
+      if(mode==='signup'&&!passOK(body.password))throw Error('Complete the password checks above.')
+      form.dataset.busy='1'
+      $('authError').textContent=mode==='signup'?'Creating profile…':'Signing in…'
+      if(mode==='login'){
+       const enc=new TextEncoder()
+       const material=await crypto.subtle.importKey('raw',enc.encode(body.password),'PBKDF2',false,['deriveBits'])
+       const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:enc.encode('krikbuzz/'+body.handle.toLowerCase())},material,256)
+       body.proof=Array.from(new Uint8Array(bits),v=>v.toString(16).padStart(2,'0')).join('')
+      }
+      if(!form.isConnected||!$('login').open)return
+      const result = await api('/api/auth/' + mode, body);
       session = result;
       loadVotes();
       save('session', session);
-      $('login').close();
+      form.reset();$('login').close();
       render();
       fanData().catch(() => {});
       notice('Signed in · ' + session.user.name);
@@ -1912,7 +2011,7 @@ document.addEventListener('submit', async e => {
       input.value=''
       sessionStorage.removeItem(key)
       try {
-        await api('chat', body)
+        await api('chat', body);await refreshChat()
       } catch(error) {
         const restored=[body.text,sessionStorage.getItem(key)].filter(Boolean).join(' ')
         sessionStorage.setItem(key,restored)
@@ -1921,10 +2020,9 @@ document.addEventListener('submit', async e => {
       }
     }
   } catch (err) {
-    if (form.id === 'authBox') $('authError').textContent = err.message;else notice(err.message);
+    if (form.id === 'authBox') {delete form.dataset.busy; $('authError').textContent = err.message;}else notice(err.message);
   }
 });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 const deviceTheme = matchMedia('(prefers-color-scheme: light)');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 deviceTheme.addEventListener('change', () => {
@@ -2012,10 +2110,14 @@ if (!history.state?.page) history.replaceState({
   page: 'Live'
 }, '', location.href);
 const initial = history.state;
-setInterval(() => refreshList(), 3000);
+setInterval(() => {if(!document.hidden)refreshList()}, 12000);
+// Register the existing offline/push worker; never cache authenticated API responses.
+if(window.isSecureContext&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>{});
 start().then(() => {
   if (params.get('replay') && !initial.savedGame) loadArchive(+params.get('replay'));
   if (['Matches', 'Records'].includes(initial.page)) fetchRecords();
   if (initial.page !== 'Live' && history.state?.page === initial.page) restoreLocation(initial);
 });
 // Open directly on the match. Help remains available on demand.
+
+setInterval(()=>{if(page==='Fan chat'&&!document.hidden&&!ready)refreshChat().catch(()=>{})},4000)

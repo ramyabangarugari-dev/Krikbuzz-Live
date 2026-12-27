@@ -1,0 +1,39 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> krikbuzz-live@1.0.0 test
+> node scripts/test.mjs
+
+PASS live signup rules, symbols, whitespace and Unicode names
+1.1 14 19 7 IND
+Ask 39 / 39
+PASS 99 short question checks
+PASS first-ball extras and over rollover
+PASS private chat excluded and guest writes rejected
+PASS save, duplicate and stale rejection, completed over, points, rank, room isolation
+PASS moderation outage, restoration and chat isolation
+PASS logout, wrong password rejection and sign in
+PASS first-ball extras and over rollover
+PASS no idle alarm and viewer wake
+PASS idle recovery 305 to 405 across coordinator restart
+PASS demo 720 events, completed records and exact replay, current game 3
+PASS cape 720 events, completed records and exact replay, current game 3
+PASS oval 720 events, completed records and exact replay, current game 3
+PASS full retained history beyond 1440, paginated replay and exact completed games
+PASS 24-hour idle catch-up without deleting any deliveries 31263
+PASS email and Bearer contract, password validation, duplicate rejection, role spoof protection
+PASS exact prediction body, duplicate and stale rejection, scoring and room isolation
+PASS Bearer chat, realtime publication, HTTP 422 moderation and five-attempt rate limit
+PASS operator-only promotion, server roles, session revocation and origin restriction
+PASS per-event AI batch, persisted commentary, validated highlights, grounded Ask and invalid-output fallback
+PASS durable restart and push capability endpoint
+PASS AI grammar rejects invented data; invalid primary triggers secondary; quota reservations stop calls; chat fallback opt-in
+PASS concurrent device sessions, individual logout, expiry and persistent login throttling after restart
+PASS partial indexed response, structured response, factual validation and outcome diagnostics
+PASS recent-first enrichment, non-overlapping historical backfill, exact retained history and admin counters
+PASS RFC 8291 encryption/decryption, VAPID signature and push endpoint restrictions (no external notification)
+PASS 50 simultaneous direct clients; 150 identical deliveries; local max 301 ms
+PASS ordered replay before subsequent live delivery
+PASS app shell and core assets on Worker runtime
+PASS complete HTTP history without limit, exact paging and validated limit 4200
+PASS two concurrent reconnects including >4,096 WebSocket deliveries; exact history before ready; next live delivery ordered
+KRIKBUZZ LIVE VERIFICATION PASSED

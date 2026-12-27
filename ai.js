@@ -1,5 +1,5 @@
 // Each optional secondary endpoint receives ball commentary only, never chat or questions.
-const env=process.env
+const env={}
 const pool=[]
 for(const prefix of ['AI','AI2','AI3','AI4']) {
   const read=k=>env[prefix+'_'+k]

@@ -1,0 +1,8 @@
+{
+ "name":"live",
+ "main":"entry.mjs",
+ "compatibility_date":"2025-12-01",
+ "workers_dev":true,
+ "preview_urls":false,
+ "services":[{"binding":"KRIKBUZZ","service":"krikbuzz-live-9e07c040c5"}]
+}

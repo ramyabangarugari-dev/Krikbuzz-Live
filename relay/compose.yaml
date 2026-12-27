@@ -1,0 +1,35 @@
+name: krikbuzz-live-relay
+x-common: &common
+  build: .
+  restart: unless-stopped
+  depends_on:
+    redis:
+      condition: service_healthy
+  environment:
+    MATCH_ORIGIN: ${MATCH_ORIGIN:?Set the HTTPS Krikbuzz origin}
+    REDIS_URL: redis://redis:6379
+    PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3000}
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server","--save","","--appendonly","no"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+  publisher:
+    <<: *common
+    command: ["node","publisher.mjs"]
+  gateway1:
+    <<: *common
+    ports: ["127.0.0.1:3001:3001"]
+  gateway2:
+    <<: *common
+    ports: ["127.0.0.1:3002:3001"]
+  gateway:
+    image: caddy:2-alpine
+    depends_on: [gateway1,gateway2]
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]

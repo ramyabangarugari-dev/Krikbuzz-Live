@@ -1,4 +1,4 @@
-const key = 'krikbuzz-ui-v19'
+const key = 'krikbuzz-ui-v24'
 self.addEventListener('install', (e) =>
   e.waitUntil(
     caches
@@ -7,6 +7,7 @@ self.addEventListener('install', (e) =>
         c.addAll([
           '/',
           '/app.js',
+          '/rules.js',
           '/arena-ui.js',
           '/prob-worker.js',
           '/demo-model.js',
@@ -29,7 +30,7 @@ self.addEventListener('fetch', (e) => {
   if (
     e.request.method !== 'GET' ||
     u.origin !== location.origin ||
-    u.pathname.startsWith('/api/')
+    u.pathname.startsWith('/api/') || u.pathname === '/community' || u.pathname === '/enter'
   )
     return
   e.respondWith((async()=>{
@@ -50,7 +51,7 @@ self.addEventListener('activate', (event) =>
             .filter((name) => name.startsWith('krikbuzz-ui-') && name !== key)
             .map((name) => caches.delete(name)),
         ),
-      ),
+      ).then(()=>self.clients.claim()),
   ),
 )
 self.addEventListener('push', (event) => {

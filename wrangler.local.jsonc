@@ -1,0 +1,36 @@
+{
+  "name": "krikbuzz-live-local",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOMS",
+        "class_name": "Coordinator"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Coordinator"
+      ]
+    }
+  ],
+  "vars": {
+    "KEEP_LIVE": "false",
+    "AI_MAX_CALLS_PER_DAY": "4000",
+    "AI_BATCH_GROUPS": "3"
+  }
+}

@@ -1,0 +1,12 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> krikbuzz-live@1.0.0 test:browser
+> node tests/browser.mjs
+
+PASS 360px mobile scoreboard and live status
+PASS signup rules, Unicode name, email login and logout on mobile
+PASS persistent score strip, live draft preservation and grounded Ask UI
+PASS keyboard-operable shot analysis and preserved focus
+PASS registered PWA service worker, offline reload of saved scoreboard and online reconnection
+PASS desktop viewport without horizontal page overflow
+PASS no uncaught browser errors in the tested flow

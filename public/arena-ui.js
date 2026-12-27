@@ -50,7 +50,7 @@ export function arenaUI({api,esc,btn,link,latest,viewer,online,showing,paint,log
       load()
       return
     }
-    data.next.estimatedStart=b.at+2500*(7-b.legal%6)
+    data.next.estimatedStart=b.at+2900*(7-b.legal%6)
   }
   document.addEventListener('visibilitychange',()=>{if(showing()&&!document.hidden)load()})
   function clock(){
@@ -105,8 +105,8 @@ export function arenaUI({api,esc,btn,link,latest,viewer,online,showing,paint,log
     const result=data.latestResult
     const current=data.current
     const active=current?'<div class="playing"><b>In play · Over '+current.over+'</b> · Final fan split'+boxes(current,true)+
-      (current.bucket?'<strong class="lockNote">'+lockIcon+' Prediction Successfully Locked · '+current.bucket+' runs</strong>':'No pick this over')+'</div>':''
-    const confirm=n.bucket?'<div class="lockNote" role="status">'+lockIcon+' Prediction Successfully Locked</div>':
+      (current.bucket?'<strong class="lockNote">'+lockIcon+' Saved · '+current.bucket+' runs</strong>':'No pick this over')+'</div>':''
+    const confirm=n.bucket?'<div class="lockNote" role="status">'+lockIcon+' Saved</div>':
       !viewer()?btn('Sign in to confirm','arenaLogin','','primary'):
       '<button class="primary" data-action="arenaConfirm" '+(!selected||busy||!online()||error?'disabled':'')+'>'+
       (busy?'Saving…':selected?'Confirm & lock · '+selected+' runs':'Select a range to continue')+'</button>'

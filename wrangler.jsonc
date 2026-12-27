@@ -1,0 +1,44 @@
+{
+  "name": "krikbuzz-live-9e07c040c5",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOMS",
+        "class_name": "Coordinator"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Coordinator"
+      ]
+    }
+  ],
+  "vars": {
+    "AI_MAX_CALLS_PER_DAY": "4000",
+    "AI_BATCH_GROUPS": "3",
+    "AI_SUMMARY_CALLS_PER_DAY": "30",
+    "KEEP_LIVE": "true",
+    "AI_MODEL": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    "AI_COMMENTARY_MODEL": "@cf/ibm-granite/granite-4.0-h-micro",
+    "CF_AI_NEURON_BUDGET": "8000",
+    "CF_COMMENTARY_NEURON_BUDGET": "5000"
+  }
+}

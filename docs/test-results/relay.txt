@@ -1,0 +1,8 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> krikbuzz-live@1.0.0 test:relay
+> node relay/relay-test.mjs
+
+PASS 50 clients across two gateways; identical ordered deliveries; transport in-memory test bus
+PASS gateway failure, other gateway continues, exact replay on reconnect
+PASS same-origin HTTP forwarding

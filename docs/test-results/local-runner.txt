@@ -1,0 +1,4 @@
+PASS local Miniflare 5 runner without Cloudflare login or remote AI binding
+PASS GET /api/health returned {"status":"ok"}
+PASS unauthenticated application shell
+PASS SQLite test account survives full server restart (new v5 persistence folder)

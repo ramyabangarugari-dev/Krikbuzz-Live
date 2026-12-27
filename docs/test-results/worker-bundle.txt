@@ -1,0 +1,40 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> krikbuzz-live@1.0.0 deploy
+> node scripts/deploy.mjs dry
+
+▲ [WARNING] Proxy environment variables detected. We'll use your proxy for fetch requests.
+
+
+
+ ⛅️ wrangler 4.177.0
+────────────────────
+▲ [WARNING] USE `cf`, THE CLOUDFLARE CLI
+
+  `cf` 1.0 is now Cloudflare's recommended default CLI.
+  Use it alongside Wrangler for account and platform resource tasks, and find commands in plain language.
+  For Workers, `cf` offers typed configuration and reusable builds.
+  
+  Global install (`npm install -g cf@latest`) or read-only migration preview (`npx cf migrate --dry-run`).
+  Each option requires explicit user approval before running or installing `cf` or changing the project.
+  Read the docs at https://developers.cloudflare.com/cf/
+  Set WRANGLER_HIDE_BANNER=true to hide the Wrangler banner.
+
+
+✨ Read 18 files from the assets directory Krikbuzz-Live/public
+Total Upload: 140.23 KiB / gzip: 40.06 KiB
+Your Worker has access to the following bindings:
+Binding                                                                           Resource                  
+env.ROOMS (Coordinator)                                                           Durable Object            
+env.AI                                                                            AI                        
+env.ASSETS                                                                        Assets                    
+env.AI_MAX_CALLS_PER_DAY ("4000")                                                 Environment Variable      
+env.AI_BATCH_GROUPS ("3")                                                         Environment Variable      
+env.AI_SUMMARY_CALLS_PER_DAY ("30")                                               Environment Variable      
+env.KEEP_LIVE ("true")                                                            Environment Variable      
+env.AI_MODEL ("@cf/mistralai/mistral-small-3.1-24b-i...")                         Environment Variable      
+env.AI_COMMENTARY_MODEL ("@cf/ibm-granite/granite-4.0-h-micro")                   Environment Variable      
+env.CF_AI_NEURON_BUDGET ("8000")                                                  Environment Variable      
+env.CF_COMMENTARY_NEURON_BUDGET ("5000")                                          Environment Variable      
+
+--dry-run: exiting now.

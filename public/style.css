@@ -2254,3 +2254,30 @@ body:not(.still) .askBall{animation:dropAnswer .65s infinite}
     padding-block:0;
   }
 }
+
+@media (max-width:760px) {
+  #selector:not(:empty){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:5px 6px;overflow:visible}
+  #selector .fixture{display:block;min-width:0;width:auto;margin:0}
+  #selector .fixture button{display:block;white-space:normal;width:100%;padding:5px 1px;min-height:48px;font-size:clamp(11px,3vw,14px);line-height:1.35;text-align:center}
+  #selector .fixture small{display:block;white-space:normal;font-size:clamp(10px,2.75vw,13px);overflow-wrap:anywhere}
+  #labNote{font-size:11px!important;padding:4px!important}
+}
+#login{max-height:92dvh;overflow:auto;overscroll-behavior:contain}
+#authBox small{display:block;font-size:14px;line-height:1.4;margin:4px 0 13px;overflow-wrap:anywhere}
+#authBox .checks{display:flex;gap:5px;flex-wrap:wrap;margin:-4px 0 12px}
+#authBox .checks span{font-size:13px;padding:4px 7px;border:1px solid currentColor;border-radius:12px}
+#authBox .checks .met{background:#d6f9e9;color:#046047}
+#authBox [aria-invalid=true]{border:2px solid #c1492f}
+#authError:not(:empty){color:#812911;background:#ffefe6;border-radius:8px;padding:8px}
+#authBox input{box-sizing:border-box;max-width:100%}
+.bubble,.rank,.leader strong{overflow-wrap:anywhere}
+
+/* Keep keyboard focus visible on interactive shot targets and compact mobile controls. */
+.wheel [data-shot]:focus-visible { outline:none; }
+.wheel [data-shot]:focus-visible circle:last-of-type { stroke:#fff; stroke-width:5; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline:3px solid #d6a11c; outline-offset:2px; }
+@media (max-width:420px) {
+  .fieldOver { font-size:11px; }
+  .ballStamp { font-size:12px; }
+  .wheel [data-shot] { touch-action:manipulation; }
+}

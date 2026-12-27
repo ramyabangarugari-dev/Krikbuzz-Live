@@ -1,0 +1,19 @@
+{
+  "name": "krikbuzz-live-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "publisher": "node publisher.mjs",
+    "gateway": "node gateway.mjs",
+    "test": "node relay-test.mjs"
+  },
+  "dependencies": {
+    "redis": "^5.12.5",
+    "web-push": "^3.6.7",
+    "ws": "^8.23.4"
+  }
+}
